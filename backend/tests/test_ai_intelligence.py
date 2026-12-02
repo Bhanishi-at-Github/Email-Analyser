@@ -309,6 +309,8 @@ def test_action_item_patch_and_human_override(
     assert patched.status_code == 200
     assert patched.json()["status"] == "completed"
     assert patched.json()["assigned_owner"] == "Alex"
+    assert patched.json()["model_name"] == "human-edit"
+    assert patched.json()["id"] == str(action_id)
 
     ClassificationService(db_session).apply_corrections(
         email_id=email.id,

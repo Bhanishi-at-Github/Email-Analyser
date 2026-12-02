@@ -10,7 +10,7 @@ Internal prototype that syncs a Zoho company mailbox over IMAP, stores mail in P
 
 ## Prerequisites (macOS)
 ```bash
-brew install python@3.12 postgresql@16
+brew install python@3.14 postgresql@16
 brew services start postgresql@16
 export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
 
@@ -25,7 +25,7 @@ cp .env.example .env
 # set IMAP_PASSWORD and confirm IMAP_* values
 
 cd backend
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```

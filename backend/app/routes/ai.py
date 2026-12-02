@@ -345,9 +345,8 @@ def update_action_item(
     if item is None:
         raise HTTPException(status_code=404, detail="Action item not found")
     data = payload.model_dump(exclude_unset=True)
-    for key, value in data.items():
-        setattr(item, key, value)
-    db.add(item)
+    if data:
+        item = repo.apply_human_edit(item, data)
     db.commit()
     db.refresh(item)
     return ActionItemRead.model_validate(item)

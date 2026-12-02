@@ -178,10 +178,9 @@ def test_conflicting_priorities_are_aligned() -> None:
         body_text="Please send the logs when you can.",
         insufficient=True,
     )
-    assert all(item.priority == Priority.LOW for item in guarded.action_items)
-    origins = {item.title: item.origin for item in guarded.action_items}
-    assert origins["Ask for clarification"] == ActionItemOrigin.AI_SUGGESTION
-    assert origins["Please send the logs"] == ActionItemOrigin.EXPLICIT_REQUEST
+    assert [item.title for item in guarded.action_items] == ["Please send the logs"]
+    assert guarded.action_items[0].priority == Priority.LOW
+    assert guarded.action_items[0].origin == ActionItemOrigin.EXPLICIT_REQUEST
 
 
 def test_dedupe_action_titles() -> None:

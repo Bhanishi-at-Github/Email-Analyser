@@ -44,13 +44,13 @@ Build a small, reliable prototype for a 10-person team processing approximately 
 - Add tests for deduplication and classification validation.
 
 ## Architecture
-- Backend: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2.
+- Backend: Python 3.14.10, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2.
 - Database: PostgreSQL.
 - Queue/cache: Redis + Celery (or a lightweight worker for the first local milestone).
 - Email: IMAP for company-domain mailboxes (not Microsoft 365 / Graph).
 - AI: provider adapter; do not hardwire business logic to one model vendor.
 - Frontend: React + TypeScript + Vite.
-- Local development: native Python 3.12 + local PostgreSQL (and Redis when workers are added). No containers.
+- Local development: native Python 3.14.10 + local PostgreSQL (and Redis when workers are added). No containers.
 
 ## Implementation sequence
 1. Read `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/API_CONTRACT.md`, `docs/AI_CLASSIFICATION.md`, and `docs/SECURITY.md`.

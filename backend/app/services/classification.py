@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.enums import EmailCategory, Priority
+from app.services.ai_guards import resolve_requires_human_review
 from app.repositories.classification import ClassificationRepository
 from app.repositories.email import EmailRepository
 from app.schemas.classification import (
@@ -42,12 +43,14 @@ class ClassificationService:
 
         data = payload.model_copy()
         threshold = self._settings.classification_confidence_review_threshold
-        if float(data.confidence) < threshold:
-            data = data.model_copy(update={"requires_human_review": True})
-        if (
-            data.category == EmailCategory.ESCALATION
-            and data.priority == Priority.CRITICAL
-            and float(data.confidence) < threshold
+        # Review is independent of the stored score. A true flag is never cleared.
+        if resolve_requires_human_review(
+            model_requires_review=bool(data.requires_human_review),
+            confidence=data.confidence,
+            category=data.category,
+            priority=data.priority,
+            insufficient=False,
+            threshold=threshold,
         ):
             data = data.model_copy(update={"requires_human_review": True})
 

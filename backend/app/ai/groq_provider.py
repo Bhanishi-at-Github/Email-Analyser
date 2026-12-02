@@ -40,6 +40,8 @@ class GroqProvider:
         self._max_retries = max(1, max_retries)
         self._backoff = backoff_seconds
         self._temperature = temperature
+        self.last_usage: dict[str, int | None] | None = None
+        self.last_attempt_count = 0
         # SDK retries disabled; we own exponential backoff + 429 handling.
         self._client = Groq(
             api_key=api_key,
@@ -60,7 +62,10 @@ class GroqProvider:
             content_user = f"{user}\n\nReturn JSON matching:\n{schema_hint}"
 
         last_error: Exception | None = None
+        self.last_usage = None
+        self.last_attempt_count = 0
         for attempt in range(1, self._max_retries + 1):
+            self.last_attempt_count = attempt
             try:
                 completion = self._client.chat.completions.create(
                     model=self.model_name,
@@ -75,6 +80,13 @@ class GroqProvider:
                 content = completion.choices[0].message.content
                 if not content:
                     raise AIProviderError("Empty model response", retryable=True)
+                usage = getattr(completion, "usage", None)
+                if usage is not None:
+                    self.last_usage = {
+                        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+                        "completion_tokens": getattr(usage, "completion_tokens", None),
+                        "total_tokens": getattr(usage, "total_tokens", None),
+                    }
                 return extract_json_object(content)
             except AIProviderError as exc:
                 last_error = exc

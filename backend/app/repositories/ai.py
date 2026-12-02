@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.constants import HUMAN_ACTION_EDIT_MODEL
 from app.models.ai_action_item import AiActionItem
 from app.models.ai_processing_job import AiBatchRun, AiProcessingJob
 from app.models.email_classification import EmailClassification
@@ -86,14 +87,54 @@ class ActionItemRepository:
         return item
 
     def supersede_for_email(self, email_id: UUID) -> None:
+        self.supersede_ai_for_emails([email_id])
+
+    def supersede_ai_for_emails(self, email_ids: list[UUID]) -> None:
+        """Mark current AI items not current. Human edits and history stay."""
+        ids = [email_id for email_id in email_ids if email_id is not None]
+        if not ids:
+            return
         self._session.execute(
             update(AiActionItem)
             .where(
-                AiActionItem.email_id == email_id,
+                AiActionItem.email_id.in_(ids),
                 AiActionItem.is_current.is_(True),
+                AiActionItem.model_name != HUMAN_ACTION_EDIT_MODEL,
             )
             .values(is_current=False)
         )
+
+    def apply_human_edit(self, item: AiActionItem, changes: dict) -> AiActionItem:
+        """Keep a non-current snapshot, then mark the current row as a human edit.
+
+        Human edits are recognized by model_name == human-edit. Re-extraction
+        must not supersede that row or insert a duplicate normalized title.
+        """
+        snapshot = AiActionItem(
+            organization_id=item.organization_id,
+            email_id=item.email_id,
+            conversation_id=item.conversation_id,
+            title=item.title,
+            description=item.description,
+            assigned_owner=item.assigned_owner,
+            due_at=item.due_at,
+            priority=item.priority,
+            status=item.status,
+            origin=item.origin,
+            client_facing=item.client_facing,
+            follow_up_required=item.follow_up_required,
+            model_provider=item.model_provider,
+            model_name=item.model_name,
+            prompt_version=item.prompt_version,
+            is_current=False,
+        )
+        self._session.add(snapshot)
+        for key, value in changes.items():
+            setattr(item, key, value)
+        item.model_name = HUMAN_ACTION_EDIT_MODEL
+        self._session.add(item)
+        self._session.flush()
+        return item
 
 
 class AiJobRepository:

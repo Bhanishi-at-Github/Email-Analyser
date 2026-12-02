@@ -7,6 +7,8 @@ from pathlib import Path
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.constants import ACTION_ITEMS_PROMPT_VERSION, EMAIL_CLASSIFIER_PROMPT_VERSION
+
 _ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 _BACKEND_ENV = Path(__file__).resolve().parents[1] / ".env"
 
@@ -66,9 +68,9 @@ class Settings(BaseSettings):
     ai_max_retries: int = 3
     ai_retry_backoff_seconds: float = 1.0
     ai_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
-    ai_email_prompt_version: str = "email-classifier-v2"
+    ai_email_prompt_version: str = EMAIL_CLASSIFIER_PROMPT_VERSION
     ai_thread_prompt_version: str = "thread-intelligence-v1"
-    ai_action_prompt_version: str = "action-items-v1"
+    ai_action_prompt_version: str = ACTION_ITEMS_PROMPT_VERSION
     ai_batch_size: int = 25
     ai_batch_delay_seconds: float = 0.35
     # Keep at 1 for Groq rate-limit safety (sequential processing).

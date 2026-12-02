@@ -28,6 +28,7 @@ from app.ai.prompts import (
 )
 from app.ai.provider import AIProvider, AIProviderError, get_ai_provider
 from app.config import Settings, get_settings
+from app.constants import HUMAN_CORRECTION_MODEL
 from app.models.email import Email
 from app.models.email_conversation import EmailConversation
 from app.models.enums import AiJobStatus, AiJobType, Priority
@@ -50,12 +51,11 @@ from app.services.ai_guards import (
     apply_action_item_guards,
     apply_classification_guards,
     is_insufficient_email,
+    normalize_action_title,
 )
 from app.services.classification import ClassificationService
 
 logger = logging.getLogger(__name__)
-
-HUMAN_CORRECTION_MODEL = "human-correction"
 
 
 class EmailIntelligenceService:
@@ -144,6 +144,7 @@ class EmailIntelligenceService:
                 EmailClassificationLLMResult.model_validate(raw),
                 subject=email.subject,
                 body_text=email.body_text or "",
+                review_threshold=self._settings.classification_confidence_review_threshold,
             )
             payload = ClassificationCreate(
                 email_id=email.id,
@@ -186,6 +187,7 @@ class EmailIntelligenceService:
                     email=email,
                     conversation_id=email.conversation_id,
                     classification_priority=classification.priority,
+                    action_required=classification.action_required,
                 )
 
             self._jobs.mark_completed(
@@ -318,12 +320,16 @@ class EmailIntelligenceService:
                 thread_priority = (
                     latest_cls.priority if latest_cls is not None else Priority.MEDIUM
                 )
+                thread_action_required = (
+                    latest_cls.action_required if latest_cls is not None else None
+                )
                 action_reads = self._extract_and_store_actions(
                     organization_id=organization_id,
                     email=emails[-1],
                     conversation_id=conversation_id,
                     all_emails=emails,
                     classification_priority=thread_priority,
+                    action_required=thread_action_required,
                 )
 
             self._jobs.mark_completed(
@@ -396,6 +402,7 @@ class EmailIntelligenceService:
         conversation_id: UUID | None,
         classification_priority: Priority,
         all_emails: list[Email] | None = None,
+        action_required: bool | None = None,
     ) -> list[ActionItemRead]:
         subject = email.subject
         body_text = email.body_text or ""
@@ -436,15 +443,36 @@ class EmailIntelligenceService:
             subject=subject,
             body_text=body_text,
             insufficient=is_insufficient_email(subject=subject, body_text=body_text),
+            action_required=action_required,
         )
 
-        # Reprocessing must not leave duplicate current action items.
-        if email.id is not None:
-            self._actions.supersede_for_email(email.id)
+        # Supersede AI rows only. Human edits stay current and block a duplicate title.
+        if all_emails is not None:
+            self._actions.supersede_ai_for_emails([item.id for item in all_emails])
+        elif email.id is not None:
+            self._actions.supersede_ai_for_emails([email.id])
+
+        if conversation_id is not None:
+            protected_rows = self._actions.list_for_org(
+                organization_id,
+                conversation_id=conversation_id,
+                limit=500,
+            )
+        else:
+            protected_rows = self._actions.list_for_org(
+                organization_id,
+                email_id=email.id,
+                limit=500,
+            )
+        protected_titles = {normalize_action_title(row.title) for row in protected_rows}
 
         created: list[ActionItemRead] = []
         email_ids = {item.id for item in (all_emails or [email])}
         for item in parsed.action_items:
+            title_key = normalize_action_title(item.title)
+            if title_key and title_key in protected_titles:
+                continue
+            protected_titles.add(title_key)
             source_email_id = (
                 item.source_email_id if item.source_email_id in email_ids else email.id
             )
